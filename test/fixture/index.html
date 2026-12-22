@@ -1,0 +1,153 @@
+<!doctype html>
+<!-- A small model of an Instagram chat: a scroller that starts at the bottom, rows that leave the
+     page when they are far from the screen, older messages that load late, and React-style data on
+     the nodes. Messages, titles and codes are made up. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chat model</title>
+<style>
+  body { margin: 0; font: 15px/1.35 system-ui, sans-serif; background: #fff; color: #14181b; }
+  .inbox { position: fixed; inset: 0 auto 0 0; width: 220px; border-right: 1px solid #e4e6e7; }
+  .inbox div { display: flex; align-items: center; gap: 12px; padding: 12px 18px; }
+  .inbox div:first-child { background: #f0f2f2; }
+  .inbox i { width: 44px; height: 44px; border-radius: 50%; }
+  .head { position: fixed; left: 221px; right: 0; top: 0; height: 60px; padding: 0 24px; display: flex; align-items: center; font-weight: 600; border-bottom: 1px solid #e4e6e7; background: #fff; z-index: 1; }
+  #scroller { position: fixed; left: 221px; right: 0; top: 61px; bottom: 84px; overflow-y: auto; display: flex; flex-direction: column-reverse; }
+  #list { position: relative; flex: none; }
+  .slot { position: absolute; left: 0; right: 0; box-sizing: border-box; padding: 8px 24px; display: flex; align-items: center; }
+  .slot.out { justify-content: flex-end; }
+  .card { width: 140px; height: 210px; border-radius: 16px; overflow: hidden; }
+  .card.post { width: 180px; height: 180px; }
+  .card img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .text { padding: 10px 15px; background: #eef0f0; border-radius: 20px; }
+  .out .text { background: #14181b; color: #fff; }
+  .story { width: 130px; height: 80px; border-radius: 14px; background: #dfe5e4; color: #56605e; display: grid; place-items: center; font-size: 13px; }
+  #composer { position: fixed; left: 245px; right: 24px; bottom: 20px; height: 44px; box-sizing: border-box; padding: 11px 18px; border: 1px solid #ccd0d0; border-radius: 22px; color: #717a78; }
+</style>
+</head>
+<body>
+<div class="inbox">
+  <div><i style="background:#8fd3b0"></i>Juniper</div>
+  <div><i style="background:#f0785a"></i>Climbing group</div>
+  <div><i style="background:#ffd56e"></i>Tomas</div>
+  <div><i style="background:#b7a3e0"></i>Book swap</div>
+</div>
+<div class="head">Juniper</div>
+<div id="scroller"><div id="list"></div></div>
+<div id="composer" role="textbox" contenteditable="true" aria-label="Message"></div>
+<script>
+  const KINDS = ['reel', 'p', 'text', 'reel', 'p', 'story', 'reel', 'outside', 'reel'];
+  const REELS = ['cactus', 'balloon', 'cat', 'pancakes', 'wave'];
+  const POSTS = ['oranges', 'lake', 'chair'];
+  const TEXTS = ['Look at this one', 'Saving it for later', 'We should try that', 'Where was this?'];
+  const TOTAL = 96, PAGE = 24;
+  const HEIGHTS = { reel: 226, p: 196, text: 58, story: 100, outside: 100 };
+  const list = document.getElementById('list');
+  const sc = document.getElementById('scroller');
+  let messages, loaded, loading;
+
+  function build() {
+    const newest = Date.UTC(2026, 5, 1);
+    messages = Array.from({ length: TOTAL }, (_, i) => ({
+      i, kind: KINDS[i % KINDS.length], out: i % 3 === 1, ts: newest - i * 3600000, id: `m${i}`, slot: i,
+      code: `EXAMPLE${String(i === 27 ? 0 : i).padStart(3, '0')}`, // message 27 repeats message 0
+    }));
+    let bottom = 76;
+    for (const m of messages) {
+      m.bottom = bottom;
+      m.height = HEIGHTS[m.kind];
+      bottom += m.height;
+    }
+    window.__messages = messages;
+    loaded = PAGE;
+    loading = false;
+    list.replaceChildren();
+    render();
+  }
+
+  const urlOf = m => ({
+    reel: `https://www.instagram.com/reel/${m.code}/?id=1_2`,
+    p: `https://www.instagram.com/p/${m.code}/?id=1_2`,
+    story: `https://www.instagram.com/stories/someone/${m.code}/`,
+    outside: `https://example.com/p/${m.code}/`,
+  })[m.kind];
+
+  function makeSlot(m) {
+    const row = { memoizedProps: { currentMessageRef: { id: m.id, timestamp_ms: String(m.ts) } }, return: null };
+    const side = { memoizedProps: { outgoing: m.out }, return: row };
+    const slot = document.createElement('div');
+    slot.className = `slot${m.out ? ' out' : ''}`;
+    slot.dataset.slot = m.slot;
+    slot.style.bottom = `${m.bottom}px`;
+    slot.style.height = `${m.height}px`;
+    slot.setAttribute('role', 'group');
+    slot.__reactFiber$model = row;
+    const article = document.createElement('div');
+    article.setAttribute('role', 'article');
+    if (m.kind === 'text') {
+      const t = document.createElement('div');
+      t.className = 'text';
+      t.textContent = TEXTS[m.i % TEXTS.length];
+      article.append(t);
+    } else {
+      const share = m.kind === 'reel' || m.kind === 'p';
+      const card = { memoizedProps: { targetUrl: urlOf(m), shortCode: m.code }, return: side };
+      const button = document.createElement('div');
+      button.setAttribute('role', 'button');
+      button.__reactFiber$model = { memoizedProps: { role: 'button' }, return: card };
+      button.addEventListener('click', () => { window.__opened = (window.__opened || 0) + 1; });
+      if (share) {
+        button.className = m.kind === 'p' ? 'card post' : 'card';
+        button.dataset.share = '';
+        const pool = m.kind === 'reel' ? REELS : POSTS;
+        const img = document.createElement('img');
+        img.src = `/art/${pool[m.i % pool.length]}.svg`;
+        img.alt = '';
+        button.append(img);
+      } else {
+        button.className = 'story';
+        button.textContent = m.kind === 'story' ? 'Story reply' : 'Outside link';
+      }
+      const holder = document.createElement('div');
+      holder.append(button);
+      article.append(holder);
+    }
+    slot.append(article);
+    return slot;
+  }
+
+  // Only rows near the screen exist, like in Instagram's list.
+  function render() {
+    const last = messages[loaded - 1];
+    list.style.height = `${last.bottom + last.height + 14}px`;
+    const low = -sc.scrollTop - 400;
+    const high = -sc.scrollTop + sc.clientHeight + 400;
+    for (const m of messages.slice(0, loaded)) {
+      const near = m.bottom < high && m.bottom + m.height > low;
+      const node = list.querySelector(`[data-slot="${m.slot}"]`);
+      if (near && !node) list.append(makeSlot(m));
+      else if (!near && node) node.remove();
+    }
+  }
+
+  sc.addEventListener('scroll', () => {
+    render();
+    if (loading || loaded >= TOTAL || sc.scrollHeight - sc.clientHeight + sc.scrollTop > 300) return;
+    loading = true;
+    const was = messages;
+    setTimeout(() => {
+      if (was !== messages) return;
+      loaded = Math.min(TOTAL, loaded + PAGE);
+      loading = false;
+      render();
+    }, 400);
+  });
+  for (const t of ['pointerdown', 'mousedown', 'mouseup', 'click', 'dblclick']) {
+    document.addEventListener(t, e => { if (e.target.closest?.('.dmbs-check')) window.__pageSaw = (window.__pageSaw || 0) + 1; }, true);
+  }
+  window.__openInApp = id => { history.pushState(null, '', `/direct/t/${id}/`); sc.scrollTop = 0; build(); };
+  build();
+</script>
+</body>
+</html>

@@ -1,0 +1,180 @@
+/* DM Bulk Select. Follows Instagram's own light/dark switch (html.__fb-dark-mode). */
+
+html {
+  --dmbs-glass: rgba(255, 255, 255, 0.78);
+  --dmbs-ink: #0c1014;
+  --dmbs-line: rgba(0, 0, 0, 0.1);
+  --dmbs-hover-bg: rgba(0, 0, 0, 0.06);
+  --dmbs-primary-bg: #0c1014;
+  --dmbs-primary-ink: #ffffff;
+  --dmbs-shadow: 0 10px 30px rgba(0, 0, 0, 0.16);
+  --dmbs-x: 50vw;
+  --dmbs-y: 24px;
+}
+
+html.__fb-dark-mode {
+  --dmbs-glass: rgba(38, 38, 40, 0.72);
+  --dmbs-ink: #f5f5f5;
+  --dmbs-line: rgba(255, 255, 255, 0.12);
+  --dmbs-hover-bg: rgba(255, 255, 255, 0.08);
+  --dmbs-primary-bg: #f5f5f5;
+  --dmbs-primary-ink: #0c1014;
+  --dmbs-shadow: 0 12px 34px rgba(0, 0, 0, 0.45);
+}
+
+/* ---------- per-card checkbox ---------- */
+
+.dmbs-host { position: relative; }
+
+.dmbs-check {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 5;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  background: rgba(15, 15, 15, 0.5);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.92), 0 1px 3px rgba(0, 0, 0, 0.3);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  opacity: 0;
+  transition: opacity 0.14s ease-out, background-color 0.14s ease-out, transform 0.1s ease-out;
+}
+
+.dmbs-check svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: transparent;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.dmbs-hover:hover > .dmbs-check,
+html.dmbs-selecting .dmbs-check,
+.dmbs-check:focus-visible {
+  opacity: 1;
+}
+
+.dmbs-check:hover { background: rgba(15, 15, 15, 0.72); }
+.dmbs-check:active { transform: scale(0.9); }
+.dmbs-check:focus-visible { outline: 2px solid #4a5df9; outline-offset: 2px; }
+
+.dmbs-check[aria-checked="true"] {
+  opacity: 1;
+  background: #ffffff;
+  box-shadow: inset 0 0 0 1.5px #ffffff, 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+.dmbs-check[aria-checked="true"] svg { stroke: #0c1014; }
+
+/* Drawn inside the card, because a parent clips anything outside it. */
+.dmbs-selected {
+  outline: 3px solid #ffffff;
+  outline-offset: -3px;
+  border-radius: 16px;
+}
+
+/* ---------- floating action bar ---------- */
+
+.dmbs-bar {
+  position: fixed;
+  left: var(--dmbs-x);
+  bottom: var(--dmbs-y);
+  z-index: 2100;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px;
+  border-radius: 999px;
+  background: var(--dmbs-glass);
+  -webkit-backdrop-filter: blur(20px) saturate(1.5);
+  backdrop-filter: blur(20px) saturate(1.5);
+  box-shadow: 0 0 0 1px var(--dmbs-line), var(--dmbs-shadow);
+  color: var(--dmbs-ink);
+  font: 500 14px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  transform: translate(-50%, 0);
+  transition: opacity 0.18s ease-out, transform 0.18s ease-out;
+}
+
+.dmbs-bar:not(.dmbs-show) {
+  opacity: 0;
+  transform: translate(-50%, 14px);
+  pointer-events: none;
+  visibility: hidden;
+  transition: opacity 0.14s ease-in, transform 0.14s ease-in, visibility 0s 0.14s;
+}
+
+.dmbs-count {
+  padding: 0 12px 0 14px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.dmbs-sep {
+  width: 1px;
+  height: 20px;
+  margin: 0 6px;
+  background: var(--dmbs-line);
+}
+
+.dmbs-bar button {
+  appearance: none;
+  height: 36px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.12s ease-out, color 0.12s ease-out, opacity 0.12s ease-out;
+}
+
+.dmbs-bar button:hover { background: var(--dmbs-hover-bg); }
+.dmbs-bar button:focus-visible { outline: 2px solid #4a5df9; outline-offset: 1px; }
+
+.dmbs-bar .dmbs-primary { background: var(--dmbs-primary-bg); color: var(--dmbs-primary-ink); }
+.dmbs-bar .dmbs-primary:hover { background: var(--dmbs-primary-bg); opacity: 0.86; }
+
+/* While scanning, the bar shows only the count and Stop. */
+.dmbs-bar .dmbs-stop { display: none; }
+.dmbs-bar.dmbs-scanning .dmbs-stop { display: block; }
+.dmbs-bar.dmbs-scanning .dmbs-idle { display: none; }
+
+/* ---------- toast ---------- */
+
+.dmbs-toast {
+  position: fixed;
+  left: var(--dmbs-x);
+  bottom: var(--dmbs-y);
+  z-index: 2101;
+  max-width: min(560px, calc(100vw - 32px));
+  padding: 11px 16px;
+  border-radius: 999px;
+  background: #0c1014;
+  color: #ffffff;
+  font: 400 14px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  text-align: center;
+  white-space: nowrap;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 8px);
+  transition: opacity 0.16s ease-out, transform 0.16s ease-out, bottom 0.18s ease-out;
+}
+html.__fb-dark-mode .dmbs-toast { background: #f5f5f5; color: #0c1014; }
+.dmbs-toast.dmbs-raised { bottom: calc(var(--dmbs-y) + 60px); }
+.dmbs-toast.dmbs-show { opacity: 1; transform: translate(-50%, 0); }
+
+@media (prefers-reduced-motion: reduce) {
+  .dmbs-check, .dmbs-bar, .dmbs-bar:not(.dmbs-show), .dmbs-bar button, .dmbs-toast { transition: none; }
+}
